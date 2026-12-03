@@ -1,0 +1,59 @@
+# Builds the vulnerability feed every day and publishes it on GitHub Pages.
+# Secrets: FEEDS_SIGNING_KEY (Ed25519 private key, PEM) — required; NVD_API_KEY — optional, ten times faster NVD.
+name: Build feed
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: feed
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -t .
+
+      # NVD is downloaded once and then kept current with last-modified windows: keep the cache between runs.
+      - name: Restore the NVD cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/nvd
+          key: nvd-${{ github.run_id }}
+          restore-keys: nvd-
+
+      - name: Build and sign
+        env:
+          FEEDS_SIGNING_KEY: ${{ secrets.FEEDS_SIGNING_KEY }}
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          test -n "$FEEDS_SIGNING_KEY" || { echo "FEEDS_SIGNING_KEY is not set"; exit 1; }
+          umask 077
+          key="$RUNNER_TEMP/feeds-signing.pem"
+          printf '%s\n' "$FEEDS_SIGNING_KEY" > "$key"
+          python3 -m collector build --out out --key "$key"
+          rm -f "$key"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

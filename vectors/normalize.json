@@ -1,0 +1,19 @@
+{
+  "vendor": [
+    ["Notion Labs, Incorporated", "notionlabs"],
+    ["Viber Media SARL", "vibermedia"],
+    ["Google LLC", "google"],
+    ["Oracle America, Inc.", "oracleamerica"],
+    ["calibre-ebook", "calibreebook"],
+    ["Müller GmbH", "muller"],
+    ["The Document Foundation", "thedocumentfoundation"],
+    ["telegram_desktop", "telegramdesktop"],
+    ["Microsoft Corporation", "microsoft"],
+    ["Docker Inc", "docker"],
+    ["  ", ""]
+  ],
+  "shard": [
+    ["google", "bb"],
+    ["notion", "31"]
+  ]
+}

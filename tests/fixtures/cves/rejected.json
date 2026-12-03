@@ -1,0 +1,16 @@
+{
+ "cve": {
+  "id": "CVE-1999-1056",
+  "published": "1992-12-31T05:00:00.000",
+  "vulnStatus": "Rejected",
+  "descriptions": [
+   {
+    "lang": "en",
+    "value": "Rejected reason: DO NOT USE THIS CANDIDATE NUMBER.  ConsultIDs: CVE-1999-1395.  Reason: This candidate is a duplicate of CVE-1999-1395.  Notes: All CVE users should reference CVE-1999-1395 instead of this candidate.  All references and descriptions in this candidate have been removed to prevent accidental usage"
+   }
+  ],
+  "references": [],
+  "metrics": {},
+  "cveTags": []
+ }
+}
