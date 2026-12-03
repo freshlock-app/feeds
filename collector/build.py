@@ -20,8 +20,12 @@ AGGREGATORS = {"nist.gov", "mitre.org", "cve.org", "securityfocus.com", "exploit
                "debian.org", "ubuntu.com", "redhat.com", "suse.com", "fedoraproject.org", "apple.com",
                "netapp.com", "github.io", "blogspot.com", "wordpress.org", "osv.dev", "cisa.gov",
                "first.org", "trendmicro.com", "tenable.com", "rapid7.com", "vulncheck.com", "patchstack.com",
-               "wordfence.com", "gist.github.com", "drive.google.com", "docs.google.com"}
-# "co.uk" and the like: the label before them is the company's, but `site` keeps only two labels.
+               "wordfence.com", "gist.github.com", "drive.google.com", "docs.google.com",
+               # Hosting platforms: each subdomain is someone else's.
+               "sites.google.com", "wordpress.com", "readthedocs.io", "gitbook.io", "netlify.app", "vercel.app",
+               "herokuapp.com", "amazonaws.com", "googleapis.com", "sourceforge.io", "cloudfront.net",
+               "azurewebsites.net", "notion.site", "pages.dev", "gitlab.io"}
+# "co.uk" and the like: the label before them is the company's, so `site` keeps three labels there.
 SECOND_LEVEL = {"co", "com", "org", "net", "gov", "ac", "edu"}
 METRICS = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]
 UNSET_VERSIONS = {"", "*", "-", "0", "n/a", "unspecified", "unknown"}
@@ -32,7 +36,8 @@ def site(url: str) -> str:
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
     parts = host.split(".")
-    domain = ".".join(parts[-2:]) if len(parts) >= 2 else host
+    country = len(parts) >= 3 and parts[-2] in SECOND_LEVEL and len(parts[-1]) == 2
+    domain = ".".join(parts[-3:] if country else parts[-2:]) if len(parts) >= 2 else host
     if domain in CODE_HOSTS:
         segments = [s.lower() for s in parsed.path.split("/") if s][:2]
         return domain + "/" + "/".join(segments) if len(segments) == 2 else ""
@@ -61,9 +66,12 @@ def domain_keys(domains) -> set:
     keys = set()
     for domain in domains:
         labels = domain.split(".")
-        if "/" in domain or len(labels) < 2 or labels[-2] in SECOND_LEVEL:
+        if "/" in domain or len(labels) < 2:
             continue
-        key = normalize.vendor(labels[-2])
+        label = labels[-3] if len(labels) >= 3 and labels[-2] in SECOND_LEVEL else labels[-2]
+        if label in SECOND_LEVEL:
+            continue
+        key = normalize.vendor(label)
         if key:
             keys.add(key)
     return keys
@@ -74,11 +82,23 @@ def disputed(cve: dict) -> bool:
     return "disputed" in tags or "** DISPUTED **" in platforms.english(cve)
 
 
+def not_a_version(text: str) -> bool:
+    """Commit hashes (`26a7439b…`) and dates (`2018-03-19`) appear where versions belong; the client would
+    read `a3a4fe84…` as version 3."""
+    text = text.strip().lower()
+    return bool(re.fullmatch(r"[0-9a-f]{7,40}", text) and re.search(r"[a-f]", text)
+                or re.fullmatch(r"\d{4}-\d{2}-\d{2}", text))
+
+
 def _cpe_range(match: dict, version: str):
+    """A CPE match's range; None without an upper bound (it would hold the newest version too) or with a
+    bound that isn't a version."""
     if version not in ("*", "-", ""):
-        return {"exact": version}
+        return None if not_a_version(version) else {"exact": version}
     bounds = {BOUNDS[k]: v for k, v in match.items() if k in BOUNDS and v}
-    return bounds or None
+    if not any(k.startswith("end") for k in bounds) or any(map(not_a_version, bounds.values())):
+        return None
+    return bounds
 
 
 class _Product:
@@ -238,7 +258,9 @@ def _known(index, vendor, product):
 
 
 def _cve_list_range(version: dict):
-    if version.get("status") != "affected":
+    if version.get("status") != "affected" or version.get("versionType") == "git":
+        return None
+    if any(not_a_version(version.get(k) or "") for k in ("version", "lessThan", "lessThanOrEqual")):
         return None
     start = (version.get("version") or "").strip()
     if version.get("lessThan") or version.get("lessThanOrEqual"):

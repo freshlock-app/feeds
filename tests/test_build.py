@@ -169,6 +169,33 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(build.site("https://github.com/advisories"), "")
         self.assertEqual(build.site("https://github.com/Kong/insomnia/issues/1"), "github.com/kong/insomnia")
 
+    def test_country_second_levels_keep_the_company_label(self):
+        self.assertEqual(build.site("https://www.acme.co.uk/security"), "acme.co.uk")
+        self.assertEqual(build.site("https://shop.example.com.au/"), "example.com.au")
+        self.assertEqual(build.domain_keys(["acme.co.uk"]), {"acme"})
+
+    def test_hosting_platforms_say_nothing_about_who_makes_a_product(self):
+        for url in ["https://foo.readthedocs.io/en/latest/", "https://bar.wordpress.com/post",
+                    "https://x.gitbook.io/", "https://y.netlify.app/", "https://sites.google.com/view/z"]:
+            self.assertEqual(build.site(url), "", url)
+
+
+class RangeTests(unittest.TestCase):
+    def test_a_range_without_an_end_is_dropped(self):
+        self.assertIsNone(build._cpe_range({"versionStartIncluding": "2.12"}, "*"))
+        self.assertEqual(build._cpe_range({"versionStartIncluding": "2.12", "versionEndExcluding": "3.0"}, "*"),
+                         {"startIncluding": "2.12", "endExcluding": "3.0"})
+
+    def test_commit_hashes_and_dates_are_not_versions(self):
+        self.assertIsNone(build._cpe_range({"versionEndIncluding": "a3a4fe8412c0f0bd8c1a72e1b4f5b9c3a1d2e3f4"}, "*"))
+        self.assertIsNone(build._cpe_range({"versionEndExcluding": "26a7439b"}, "*"))
+        self.assertIsNone(build._cpe_range({"versionEndExcluding": "2018-03-19"}, "*"))
+        self.assertIsNone(build._cpe_range({}, "1f2e3d4c5b6a"))
+        self.assertEqual(build._cpe_range({"versionEndExcluding": "1.2.3b"}, "*"), {"endExcluding": "1.2.3b"})
+        self.assertIsNone(build._cve_list_range({"status": "affected", "version": "0", "lessThan": "deadbeef1",
+                                                 "versionType": "git"}))
+        self.assertIsNone(build._cve_list_range({"status": "affected", "version": "0", "lessThan": "9f86d081"}))
+
 
 class AliasTests(unittest.TestCase):
     def test_a_shared_side_reference_makes_no_alias(self):
