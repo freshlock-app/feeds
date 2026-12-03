@@ -1,4 +1,4 @@
-"""Turns NVD / cvelistV5 / KEV / EPSS data into vulnerability shards (wire format: `feeds/README.md`)."""
+"""Turns NVD / cvelistV5 / KEV data into vulnerability shards (wire format: `feeds/README.md`)."""
 import hashlib
 import json
 import re
@@ -112,8 +112,8 @@ class _Product:
 
 
 class _Builder:
-    def __init__(self, kev, epss):
-        self.kev, self.epss = kev, epss
+    def __init__(self, kev):
+        self.kev = kev
         self.products = {}
 
     def product(self, vendor, name):
@@ -125,7 +125,7 @@ class _Builder:
         level, score = severity(cve)
         entry = state.cves.setdefault(cve["id"], {
             "id": cve["id"], "ranges": [], "severity": level, "score": score, "exploited": cve["id"] in self.kev,
-            "epss": self.epss.get(cve["id"]), "disputed": disputed(cve), "published": cve.get("published", "")[:10]})
+            "disputed": disputed(cve), "published": cve.get("published", "")[:10]})
         for r in ranges:
             if r not in entry["ranges"]:
                 entry["ranges"].append(r)
@@ -298,10 +298,10 @@ def _link_aliases(vendors):
             vendors[vendor]["aliases"] = sorted(set(vendors[vendor]["aliases"]) | others)
 
 
-def build(nvd_items, kev, epss, cve_list) -> dict:
-    """Shards by prefix from NVD items (`{"cve": …}`), KEV IDs, EPSS scores and cvelistV5 records by ID (any
+def build(nvd_items, kev, cve_list) -> dict:
+    """Shards by prefix from NVD items (`{"cve": …}`), KEV IDs and cvelistV5 records by ID (any
     mapping with `get`; one with `prefetch(ids)` is told first which records will be read)."""
-    builder = _Builder(kev, epss)
+    builder = _Builder(kev)
     pending = []
     for item in nvd_items:
         cve = item.get("cve", item)

@@ -1,6 +1,6 @@
 """python3 -m collector build --out out [--key PATH] [--cache .cache] [--offline]
 
-Downloads (or, with --offline, reuses) NVD, CISA KEV, EPSS and cvelistV5 data and writes signed shards.
+Downloads (or, with --offline, reuses) NVD, CISA KEV and cvelistV5 data and writes signed shards.
 Set NVD_API_KEY for ten times faster NVD downloads.
 """
 import argparse
@@ -34,19 +34,18 @@ def main(argv=None):
     nvd = sources.NVD(cache, api_key=os.environ.get("NVD_API_KEY"), log=log)
     if args.offline:
         kev = sources.parse_kev((cache / "kev.json").read_bytes())
-        epss = sources.parse_epss((cache / "epss.csv.gz").read_bytes())
     else:
         nvd.sync()
-        kev, epss = sources.fetch_kev(cache), sources.fetch_epss(cache)
+        kev = sources.fetch_kev(cache)
     items = nvd.items()
-    shards = build.build(items, kev, epss, sources.CVEList(cache, offline=args.offline, log=log))
+    shards = build.build(items, kev, sources.CVEList(cache, offline=args.offline, log=log))
     manifest = build.write(shards, Path(args.out), key)
     sizes = sorted(((Path(args.out) / "shards" / f"{p}.json").stat().st_size, p) for p in manifest["shards"])
     vendors = {v for s in shards.values() for v in s["vendors"]}
     products = {(v, p) for s in shards.values() for v, e in s["vendors"].items() for p in e["products"]}
     cves = {c["id"] for s in shards.values() for e in s["vendors"].values()
             for p in e["products"].values() for c in p["cves"]}
-    print(f"NVD records read: {len(items)}; KEV: {len(kev)}; EPSS: {len(epss)}")
+    print(f"NVD records read: {len(items)}; KEV: {len(kev)}")
     print(f"CVEs kept: {len(cves)}; products: {len(products)}; vendors: {len(vendors)}; shards: {len(sizes)}")
     print(f"bytes: {sum(s for s, _ in sizes)}; median shard: {sizes[len(sizes) // 2][0]}; "
           f"largest: {sizes[-1][1]} {sizes[-1][0]}")

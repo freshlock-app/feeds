@@ -1,7 +1,5 @@
 """Downloads of the public data the feed is built from, cached under `feeds/.cache/`."""
-import csv
 import gzip
-import io
 import json
 import os
 import shutil
@@ -19,17 +17,8 @@ def parse_kev(data: bytes) -> set:
     return {v["cveID"] for v in json.loads(data).get("vulnerabilities", [])}
 
 
-def parse_epss(data: bytes) -> dict:
-    if data[:2] == b"\x1f\x8b":
-        data = gzip.decompress(data)
-    lines = [line for line in io.StringIO(data.decode()) if not line.startswith("#")]
-    return {row["cve"]: float(row["epss"]) for row in csv.DictReader(lines)}
-
-
 NVD_API = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
-EPSS_URLS = ["https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
-             "https://epss.cyentia.com/epss_scores-current.csv.gz"]
 USER_AGENT = "Freshlock-feeds/1"
 KEPT_FIELDS = ["id", "published", "lastModified", "vulnStatus", "cveTags", "configurations"]
 KEPT_METRICS = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]
@@ -221,14 +210,3 @@ def fetch_kev(cache: Path) -> set:
     (Path(cache) / "kev.json").write_bytes(data)
     return parse_kev(data)
 
-
-def fetch_epss(cache: Path) -> dict:
-    for url in EPSS_URLS:
-        try:
-            data = _get(url, attempts=2)
-        except OSError:
-            continue
-        if data:
-            (Path(cache) / "epss.csv.gz").write_bytes(data)
-            return parse_epss(data)
-    raise RuntimeError("EPSS scores could not be downloaded")

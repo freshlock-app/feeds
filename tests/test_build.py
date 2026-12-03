@@ -67,9 +67,8 @@ class BuildTests(unittest.TestCase):
             unanalysed("CVE-2026-200003", "Something unknown happens."),
         ]
         kev = sources.parse_kev((FIXTURES / "kev.json").read_bytes())
-        epss = sources.parse_epss((FIXTURES / "epss.csv.gz").read_bytes())
         records = {r["cveMetadata"]["cveId"]: r for r in map(cvelist, ["CVE-2026-200001", "CVE-2026-200002"])}
-        cls.shards = build.build(items, kev, epss, records)
+        cls.shards = build.build(items, kev, records)
 
     def cve(self, vendor, product, cve_id):
         return next(c for c in find(self.shards, vendor, product)["cves"] if c["id"] == cve_id)
@@ -102,13 +101,13 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("CVE-1999-1056", all_ids)
         self.assertNotIn("CVE-2021-33907", all_ids)
 
-    def test_exploited_and_epss_are_joined(self):
+    def test_exploited_is_joined_and_there_is_no_epss(self):
+        # EPSS changes daily for almost every CVE: in the shards it would make every shard new every day.
         chrome = self.cve("google", "chrome", "CVE-2026-130904")
         self.assertTrue(chrome["exploited"])
-        self.assertEqual(chrome["epss"], 0.01234)
+        self.assertNotIn("epss", chrome)
         notion = self.cve("notion", "notion", "CVE-2024-23743")
         self.assertFalse(notion["exploited"])
-        self.assertEqual(notion["epss"], 0.00042)
 
     def test_severity_falls_back_to_older_cvss(self):
         self.assertEqual(self.cve("google", "chrome", "CVE-2026-130904")["severity"], "MEDIUM")
@@ -204,7 +203,7 @@ class AliasTests(unittest.TestCase):
                              refs=[f"https://{site}/a", "https://lists.example-list.org/x"] if n % 3 == 0
                              else [f"https://{site}/a"], versionEndExcluding="2.0")
         items = [cve(n, "acme", "acme.com") for n in range(3)] + [cve(n, "zenith", "zenith.com") for n in range(3, 6)]
-        shards = build.build(items, set(), {}, {})
+        shards = build.build(items, set(), {})
         self.assertEqual(find(shards, "acme", "http_server") is not None, True)
         self.assertEqual(shards[normalize.shard("acme")]["vendors"]["acme"]["aliases"], [])
         self.assertEqual(shards[normalize.shard("zenith")]["vendors"]["zenith"]["aliases"], [])
@@ -214,7 +213,7 @@ class AliasTests(unittest.TestCase):
         items = [synthetic(f"CVE-2026-4100{n}", f"cpe:2.3:a:{v}:views:*:*:*:*:*:*:*:*", "Views module bug.",
                            refs=["https://www.drupal.org/sa-contrib"], versionEndExcluding="2.0")
                  for n, v in enumerate(["drupal", "earlmiles", "merlinofchaos"])]
-        shards = build.build(items, set(), {}, {})
+        shards = build.build(items, set(), {})
         self.assertEqual(shards[normalize.shard("drupal")]["vendors"]["drupal"]["aliases"], [])
 
 
@@ -233,7 +232,7 @@ class CVEListLookupTests(unittest.TestCase):
         records = RecordingRecords({"CVE-2026-200001": cvelist("CVE-2026-200001")})
         build.build([fixture("CVE-2024-23743"),
                      unanalysed("CVE-2026-200001", "Notion before 7.1.0 on macOS loads libraries."),
-                     unanalysed("CVE-2026-200003", "Something unknown happens.")], set(), {}, records)
+                     unanalysed("CVE-2026-200003", "Something unknown happens.")], set(), records)
         self.assertEqual(records.asked, ["CVE-2026-200001"])
 
 
@@ -243,7 +242,7 @@ class MacPlausibleTests(unittest.TestCase):
                            versionEndExcluding="2.0") for i in range(4)]
         items.append(synthetic("CVE-2026-30009", "cpe:2.3:a:acme:phone:*:*:*:*:*:*:*:*", "Phone bug.",
                                versionEndExcluding="2.0"))
-        phone = find(build.build(items, set(), {}, {}), "acme", "phone")
+        phone = find(build.build(items, set(), {}), "acme", "phone")
         self.assertFalse(phone["macPlausible"])
         self.assertFalse(phone["mentionedWithMac"])
 
@@ -251,10 +250,6 @@ class MacPlausibleTests(unittest.TestCase):
 class SourcesParsingTests(unittest.TestCase):
     def test_kev(self):
         self.assertEqual(sources.parse_kev((FIXTURES / "kev.json").read_bytes()), {"CVE-2026-130904", "CVE-2021-44228"})
-
-    def test_epss(self):
-        self.assertEqual(sources.parse_epss((FIXTURES / "epss.csv.gz").read_bytes()),
-                         {"CVE-2024-23743": 0.00042, "CVE-2026-130904": 0.01234})
 
 
 if __name__ == "__main__":
