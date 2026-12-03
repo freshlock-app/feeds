@@ -30,6 +30,12 @@ class MergeTests(unittest.TestCase):
 
 
 
+class GitHubHeadersTests(unittest.TestCase):
+    def test_the_workflow_token_is_sent_to_the_api(self):
+        self.assertEqual(sources.github_headers({"GITHUB_TOKEN": "t0k"}), {"Authorization": "Bearer t0k"})
+        self.assertEqual(sources.github_headers({}), {})
+
+
 class CVEListArchiveTests(unittest.TestCase):
     """The release asset is a zip holding `cves.zip` (cves/<year>/<n>xxx/<id>.json)."""
 

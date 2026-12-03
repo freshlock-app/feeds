@@ -3,6 +3,7 @@ import csv
 import gzip
 import io
 import json
+import os
 import shutil
 import subprocess
 import time
@@ -59,6 +60,12 @@ def merge(chunks) -> list:
         for item in chunk:
             merged[item["cve"]["id"]] = item
     return list(merged.values())
+
+
+def github_headers(environ=None) -> dict:
+    """GitHub's API limits anonymous calls per IP, and runners share IPs: use the workflow's token if there is one."""
+    token = (os.environ if environ is None else environ).get("GITHUB_TOKEN")
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 def _get(url, headers=None, timeout=120, attempts=5):
@@ -164,7 +171,7 @@ class CVEList:
         self.names = None
 
     def _download(self):
-        release = json.loads(_get(self.RELEASES))
+        release = json.loads(_get(self.RELEASES, github_headers()))
         asset = next(a for a in release["assets"] if "all_CVEs_at_midnight" in a["name"])
         part = self.dir / "all.zip.part"
         self.log(f"CVE List: downloading {asset['name']} ({asset['size'] // 1_000_000} MB)")

@@ -45,5 +45,6 @@ A range holds `exact`, or any of `startIncluding` / `startExcluding` / `endInclu
 `severity` is `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` or null; `epss` and `score` may be null.
 `domains` are reference sites (`host/owner/repo` on code hosts; aggregators left out). `aliases` are the
 normalized names of other vendors filed with the same product and site (`postman` / `getpostman`).
-A vendor is filed in the shard of its own key, of each alias, and of each product site's domain label
-(`konghq` also under `insomnia`, from insomnia.rest), so an app's homepage finds it.
+A vendor is filed whole in the shards of its own key and of each alias; each product is also filed alone
+under its main site's label (the site most of its CVEs cite: `konghq:insomnia` under `insomnia`), so an
+app's homepage finds it. The client merges a vendor's parts.

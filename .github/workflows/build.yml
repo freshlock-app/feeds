@@ -31,9 +31,10 @@ jobs:
       - name: Unit tests
         run: python3 -m unittest discover -s tests -t .
 
-      # NVD is downloaded once and then kept current with last-modified windows: keep the cache between runs.
+      # NVD is downloaded once and then kept current with last-modified windows: keep the cache between runs,
+      # saved even when a later step fails.
       - name: Restore the NVD cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .cache/nvd
           key: nvd-${{ github.run_id }}
@@ -43,6 +44,7 @@ jobs:
         env:
           FEEDS_SIGNING_KEY: ${{ secrets.FEEDS_SIGNING_KEY }}
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           test -n "$FEEDS_SIGNING_KEY" || { echo "FEEDS_SIGNING_KEY is not set"; exit 1; }
           umask 077
@@ -50,6 +52,13 @@ jobs:
           printf '%s\n' "$FEEDS_SIGNING_KEY" > "$key"
           python3 -m collector build --out out --key "$key"
           rm -f "$key"
+
+      - name: Save the NVD cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/nvd
+          key: nvd-${{ github.run_id }}
 
       - uses: actions/upload-pages-artifact@v3
         with:

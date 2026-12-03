@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -86,7 +87,8 @@ class _Product:
         self.other = 0
         self.mac_evidence = False
         self.mentioned_with_mac = False
-        self.domains = set()
+        self.domains = Counter()  # site → CVEs that cite it
+        self.cited = set()
 
 
 class _Builder:
@@ -111,7 +113,9 @@ class _Builder:
         state.mac_evidence |= mac_cpe or mac_text
         if mac_text and _names(description, vendor, name):
             state.mentioned_with_mac = True
-        state.domains |= {s for s in (site(r.get("url", "")) for r in cve.get("references") or []) if s}
+        if cve["id"] not in state.cited:
+            state.cited.add(cve["id"])
+            state.domains.update({s for s in (site(r.get("url", "")) for r in cve.get("references") or []) if s})
 
     def add_nvd(self, cve):
         applies = platforms.cve_applies_to_mac(cve)
@@ -187,16 +191,31 @@ class _Builder:
                 continue
             other_heavy = state.other >= 3 and state.other > len(state.cves)
             vendors.setdefault(vendor, {"aliases": [], "products": {}})["products"][name] = {
-                "domains": sorted(state.domains), "mentionedWithMac": state.mentioned_with_mac,
+                "domains": sorted(state.domains), "mainSites": _main_sites(state.domains), "mentionedWithMac": state.mentioned_with_mac,
                 "macPlausible": state.mac_evidence or not other_heavy,
                 "cves": sorted(state.cves.values(), key=lambda c: c["id"])}
         _link_aliases(vendors)
         shards = {}
         for vendor, entry in vendors.items():
-            sites = {k for product in entry["products"].values() for k in domain_keys(product["domains"])}
-            for key in {normalize.vendor(vendor)} | set(entry["aliases"]) | sites:
-                shards.setdefault(normalize.shard(key), {"vendors": {}})["vendors"][vendor] = entry
+            own = {normalize.shard(k) for k in {normalize.vendor(vendor)} | set(entry["aliases"])}
+            for prefix in own:
+                shards.setdefault(prefix, {"vendors": {}})["vendors"][vendor] = entry
+            # A product is also filed, alone, under its main site's label (`konghq:insomnia` under `insomnia`):
+            # an app's homepage finds it without copying the whole vendor into other shards.
+            for name, product in entry["products"].items():
+                for prefix in {normalize.shard(k) for k in domain_keys(product.pop("mainSites"))} - own:
+                    filed = shards.setdefault(prefix, {"vendors": {}})["vendors"].setdefault(
+                        vendor, {"aliases": entry["aliases"], "products": {}})
+                    filed["products"][name] = product
         return shards
+
+
+def _main_sites(domains: Counter) -> list:
+    """The sites most of a product's CVEs cite (at most two): its own, not a researcher's blog."""
+    if not domains:
+        return []
+    top = max(domains.values())
+    return sorted(d for d, n in domains.items() if n == top)[:2]
 
 
 def _names(description, vendor, name):
@@ -237,12 +256,19 @@ def _cve_list_range(version: dict):
 
 
 def _link_aliases(vendors):
-    """Vendors that publish the same product name with a shared reference site are one company
-    (`postman` / `getpostman`): each is also filed under the other's key."""
+    """Vendors whose products of the same name have the same main site are one company (`postman` /
+    `getpostman`): each is also filed under the other's key. Any shared reference isn't enough: mailing lists
+    and advisories are cited by unrelated vendors of an `http_server`."""
+    owners = {}
+    for vendor, entry in vendors.items():
+        for product in entry["products"].values():
+            for domain in product["mainSites"]:
+                owners.setdefault(domain, set()).add(vendor)
     seen = {}
     for vendor, entry in vendors.items():
         for name, product in entry["products"].items():
-            for domain in product["domains"]:
+            # A main site of more than two vendors is a host or tracker (drupal.org, bugzilla.redhat.com).
+            for domain in (d for d in product["mainSites"] if len(owners[d]) <= 2):
                 seen.setdefault(("".join(normalize.words(name)), domain), set()).add(vendor)
     for group in seen.values():
         for vendor in group:

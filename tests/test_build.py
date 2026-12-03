@@ -54,6 +54,11 @@ class BuildTests(unittest.TestCase):
             synthetic("CVE-2026-100003", "cpe:2.3:a:acme:unbounded:*:*:*:*:*:*:*:*", "Unbounded app has a bug."),
             synthetic("CVE-2026-100004", "cpe:2.3:a:acme_widgets:widget_studio:1.0:*:*:*:*:*:*:*",
                       "Widget Studio 1.0 crashes."),
+            synthetic("CVE-2026-100006", "cpe:2.3:a:konghq:kong_gateway:*:*:*:*:*:*:*:*", "Kong Gateway leaks.",
+                      refs=["https://konghq.com/a", "https://konghq.com/b", "https://someblog.net/kong"],
+                      versionEndExcluding="3.0"),
+            synthetic("CVE-2026-100007", "cpe:2.3:a:konghq:kong_gateway:*:*:*:*:*:*:*:*", "Kong Gateway leaks.",
+                      refs=["https://konghq.com/c"], versionEndExcluding="3.1"),
             synthetic("CVE-2026-100005", "cpe:2.3:a:konghq:insomnia:*:*:*:*:*:*:*:*", "Insomnia before 9 leaks.",
                       refs=["https://insomnia.rest/changelog", "https://github.com/Kong/insomnia/issues/1"],
                       versionEndExcluding="9.0"),
@@ -133,9 +138,15 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(postman["postman"]["aliases"], ["getpostman"])
         self.assertIn("postman", self.shards[normalize.shard("getpostman")]["vendors"])
 
-    def test_vendors_are_also_filed_under_their_products_sites(self):
-        self.assertIn("konghq", self.shards[normalize.shard("konghq")]["vendors"])
-        self.assertIn("konghq", self.shards[normalize.shard("insomnia")]["vendors"])
+    def test_products_are_also_filed_under_their_main_site(self):
+        full = self.shards[normalize.shard("konghq")]["vendors"]["konghq"]
+        self.assertEqual(sorted(full["products"]), ["insomnia", "kong_gateway"])
+        filed = self.shards[normalize.shard("insomnia")]["vendors"]["konghq"]
+        self.assertEqual(sorted(filed["products"]), ["insomnia"])
+
+    def test_a_stray_reference_site_files_nothing(self):
+        stray = self.shards.get(normalize.shard("someblog"), {"vendors": {}})["vendors"]
+        self.assertNotIn("konghq", stray)
         self.assertEqual(find(self.shards, "konghq", "insomnia")["domains"],
                          ["github.com/kong/insomnia", "insomnia.rest"])
 
@@ -144,7 +155,29 @@ class BuildTests(unittest.TestCase):
             for vendor, entry in shard["vendors"].items():
                 keys = {normalize.vendor(vendor)} | set(entry["aliases"]) | {
                     k for p in entry["products"].values() for k in build.domain_keys(p["domains"])}
+                # (a product filed under its main site carries all its domains: the main one is among them)
                 self.assertIn(prefix, {normalize.shard(k) for k in keys}, vendor)
+
+
+class AliasTests(unittest.TestCase):
+    def test_a_shared_side_reference_makes_no_alias(self):
+        def cve(n, vendor, site):
+            return synthetic(f"CVE-2026-4000{n}", f"cpe:2.3:a:{vendor}:http_server:*:*:*:*:*:*:*:*", "HTTP Server bug.",
+                             refs=[f"https://{site}/a", "https://lists.example-list.org/x"] if n % 3 == 0
+                             else [f"https://{site}/a"], versionEndExcluding="2.0")
+        items = [cve(n, "acme", "acme.com") for n in range(3)] + [cve(n, "zenith", "zenith.com") for n in range(3, 6)]
+        shards = build.build(items, set(), {}, {})
+        self.assertEqual(find(shards, "acme", "http_server") is not None, True)
+        self.assertEqual(shards[normalize.shard("acme")]["vendors"]["acme"]["aliases"], [])
+        self.assertEqual(shards[normalize.shard("zenith")]["vendors"]["zenith"]["aliases"], [])
+
+
+    def test_a_site_many_vendors_share_is_a_host_not_a_company(self):
+        items = [synthetic(f"CVE-2026-4100{n}", f"cpe:2.3:a:{v}:views:*:*:*:*:*:*:*:*", "Views module bug.",
+                           refs=["https://www.drupal.org/sa-contrib"], versionEndExcluding="2.0")
+                 for n, v in enumerate(["drupal", "earlmiles", "merlinofchaos"])]
+        shards = build.build(items, set(), {}, {})
+        self.assertEqual(shards[normalize.shard("drupal")]["vendors"]["drupal"]["aliases"], [])
 
 
 class RecordingRecords(dict):
