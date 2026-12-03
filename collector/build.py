@@ -17,8 +17,8 @@ AGGREGATORS = {"nist.gov", "mitre.org", "cve.org", "securityfocus.com", "exploit
                "securitytracker.com", "vuldb.com", "huntr.dev", "huntr.com", "wpscan.com", "openwall.com",
                "seclists.org", "jvn.jp", "cert.org", "zerodayinitiative.com", "medium.com", "youtube.com",
                "twitter.com", "x.com", "talosintelligence.com", "snyk.io", "hackerone.com", "gentoo.org",
-               "debian.org", "ubuntu.com", "redhat.com", "suse.com", "fedoraproject.org", "apple.com", "microsoft.com",
-               "netapp.com", "oracle.com", "github.io", "blogspot.com", "wordpress.org", "osv.dev", "cisa.gov",
+               "debian.org", "ubuntu.com", "redhat.com", "suse.com", "fedoraproject.org", "apple.com",
+               "netapp.com", "github.io", "blogspot.com", "wordpress.org", "osv.dev", "cisa.gov",
                "first.org", "trendmicro.com", "tenable.com", "rapid7.com", "vulncheck.com", "patchstack.com",
                "wordfence.com", "gist.github.com", "drive.google.com", "docs.google.com"}
 # "co.uk" and the like: the label before them is the company's, but `site` keeps only two labels.

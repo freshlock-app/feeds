@@ -159,6 +159,17 @@ class BuildTests(unittest.TestCase):
                 self.assertIn(prefix, {normalize.shard(k) for k in keys}, vendor)
 
 
+class SiteTests(unittest.TestCase):
+    def test_vendors_own_advisory_sites_count(self):
+        self.assertEqual(build.site("https://msrc.microsoft.com/update-guide/CVE-1"), "microsoft.com")
+        self.assertEqual(build.site("https://www.oracle.com/security-alerts/cpujan2026.html"), "oracle.com")
+
+    def test_aggregators_and_code_host_roots_do_not(self):
+        self.assertEqual(build.site("https://nvd.nist.gov/vuln/detail/CVE-1"), "")
+        self.assertEqual(build.site("https://github.com/advisories"), "")
+        self.assertEqual(build.site("https://github.com/Kong/insomnia/issues/1"), "github.com/kong/insomnia")
+
+
 class AliasTests(unittest.TestCase):
     def test_a_shared_side_reference_makes_no_alias(self):
         def cve(n, vendor, site):
